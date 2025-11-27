@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Live Attendance System (HTML / CSS / JS Only)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Styles -->
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            background: #f3f4f6;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem 2rem;
+            background: #1f2937;
+            color: #f9fafb;
+        }
+
+        header a {
+            color: #93c5fd;
+            text-decoration: none;
+        }
+
+        header a:hover {
+            text-decoration: underline;
+        }
+
+        .container {
+            padding: 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            min-width: 280px;
+        }
+
+        .card h2, .card h3 {
+            margin-top: 0;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        input[type="date"] {
+            width: 100%;
+            padding: 0.5rem;
+            margin-bottom: 0.8rem;
+            border-radius: 4px;
+            border: 1px solid #d1d5db;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 0.6rem 1.2rem;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            background: #2563eb;
+            color: white;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .center {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .error {
+            color: #b91c1c;
+            margin-bottom: 0.5rem;
+        }
+
+        .hint {
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            color: #6b7280;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-top: 0.5rem;
+        }
+
+        table th, table td {
+            border: 1px solid #d1d5db;
+            padding: 6px 8px;
+            text-align: left;
+        }
+
+        table th {
+            background: #e5e7eb;
+        }
+
+        /* Hide sections by default */
+        #loginSection,
+        #teacherSection,
+        #studentSection {
+            display: none;
+        }
+    </style>
+
+    <!-- QR scanner & generator libs -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+<!-- LOGIN SECTION -->
+<div id="loginSection" class="center">
+    <div class="card">
+        <h2>Login</h2>
+        <p id="loginError" class="error"></p>
+        <form id="loginForm">
+            <label>Username</label>
+            <input type="text" id="loginUsername" required>
+
+            <label>Password</label>
+            <input type="password" id="loginPassword" required>
+
+            <button type="submit">Login</button>
+        </form>
+        <p class="hint">
+            Demo accounts:<br>
+            Teacher → <b>teacher / 1234</b><br>
+            Student 1 → <b>student1 / 1234</b> (ID: S001)<br>
+            Student 2 → <b>student2 / 1234</b> (ID: S002)
+        </p>
+    </div>
+</div>
+
+<!-- TEACHER SECTION -->
+<div id="teacherSection">
+    <header>
+        <h2>Teacher Portal - Live Attendance</h2>
+        <div>
+            <span id="teacherInfo"></span> |
+            <a href="#" onclick="logout(); return false;">Logout</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="card">
+            <h3>Create New Attendance Session</h3>
+            <button onclick="createNewSession()">Generate New QR</button>
+            <p class="hint">Each new QR replaces the previous one.</p>
+
+            <h3 style="margin-top:1.5rem;">Date-wise Report</h3>
+            <label>Select Date</label>
+            <input type="date" id="reportDate">
+            <button onclick="generateReport()">Show Report</button>
+            <div id="reportResult"></div>
+        </div>
+
+        <div class="card">
+            <h3>Current Session</h3>
+            <p><b>Session Code:</b> <span id="sessionCode">None</span></p>
+            <div id="qrcode"></div>
+
+            <h3 style="margin-top:1.5rem;">Live Attendance</h3>
+            <ul id="attendanceList">
+                <li>No attendance yet.</li>
+            </ul>
+        </div>
+    </main>
+</div>
+
+<!-- STUDENT SECTION -->
+<div id="studentSection">
+    <header>
+        <h2>Student Portal - Live Attendance</h2>
+        <div>
+            <span id="studentInfo"></span> |
+            <a href="#" onclick="logout(); return false;">Logout</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="card">
+            <h3>Your Info</h3>
+            <p><b>Student ID:</b> <span id="studentId"></span></p>
+            <label>Your Name</label>
+            <input type="text" id="studentName" placeholder="Enter your name">
+        </div>
+
+        <div class="card">
+            <h3>Scan QR from Teacher</h3>
+            <div id="qr-reader" style="width: 300px;"></div>
+            <p id="scanResult"></p>
+        </div>
+    </main>
+</div>
+
+<!-- MAIN APP SCRIPT -->
+<script>
+    // ----- "Database" -----
+    const USERS = [
+        { username: "teacher", password: "1234", role: "teacher" },
+        { username: "student1", password: "1234", role: "student", studentId: "S001" },
+        { username: "student2", password: "1234", role: "student", studentId: "S002" }
+    ];
+
+    const STORAGE_KEYS = {
+        CURRENT_USER: "la_current_user",
+        SESSIONS: "la_sessions",          // array of { code, createdAt }
+        CURRENT_SESSION: "la_current_session" // code
+        // attendance stored in "la_attendance_<code>"
+    };
+
+    let attendanceInterval = null;
+    let qrScannerInstance = null;
+
+    // ---------- Helpers ----------
+    function saveCurrentUser(user) {
+        localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
+    }
+
+    function getCurrentUser() {
+        const data = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+        return data ? JSON.parse(data) : null;
+    }
+
+    function clearCurrentUser() {
+        localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    }
+
+    function loadSessions() {
+        const data = localStorage.getItem(STORAGE_KEYS.SESSIONS);
+        return data ? JSON.parse(data) : [];
+    }
+
+    function saveSessions(sessions) {
+        localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(sessions));
+    }
+
+    function getAttendanceKey(code) {
+        return "la_attendance_" + code;
+    }
+
+    function loadAttendance(code) {
+        const data = localStorage.getItem(getAttendanceKey(code));
+        return data ? JSON.parse(data) : [];
+    }
+
+    function saveAttendance(code, list) {
+        localStorage.setItem(getAttendanceKey(code), JSON.stringify(list));
+    }
+
+    function todayStringFromISO(iso) {
+        // return YYYY-MM-DD from ISO datetime string
+        return iso ? iso.slice(0, 10) : "";
+    }
+
+    function getTodayISODate() {
+        const d = new Date();
+        return d.toISOString().slice(0, 10);
+    }
+
+    // ---------- Navigation ----------
+    function showSection(id) {
+        document.getElementById("loginSection").style.display = "none";
+        document.getElementById("teacherSection").style.display = "none";
+        document.getElementById("studentSection").style.display = "none";
+
+        document.getElementById(id).style.display = (id === "loginSection" ? "flex" : "block");
+    }
+
+    function logout() {
+        clearCurrentUser();
+        if (attendanceInterval) {
+            clearInterval(attendanceInterval);
+            attendanceInterval = null;
+        }
+        showSection("loginSection");
+    }
+
+    // ---------- Login ----------
+    function initLogin() {
+        const form = document.getElementById("loginForm");
+        const errEl = document.getElementById("loginError");
+
+        form.addEventListener("submit", function (e) {
+            e.preventDefault();
+            const username = document.getElementById("loginUsername").value.trim();
+            const password = document.getElementById("loginPassword").value.trim();
+
+            const user = USERS.find(
+                u => u.username === username && u.password === password
+            );
+            if (!user) {
+                errEl.textContent = "Invalid username or password.";
+                return;
+            }
+
+            errEl.textContent = "";
+            saveCurrentUser(user);
+            routeToRole(user);
+        });
+    }
+
+    function routeToRole(user) {
+        if (!user) {
+            showSection("loginSection");
+            return;
+        }
+        if (user.role === "teacher") {
+            initTeacherView(user);
+        } else if (user.role === "student") {
+            initStudentView(user);
+        } else {
+            showSection("loginSection");
+        }
+    }
+
+    // ---------- Teacher View ----------
+    function initTeacherView(user) {
+        showSection("teacherSection");
+        document.getElementById("teacherInfo").textContent =
+            "Logged in as: " + user.username;
+
+        // Show current session if exists
+        const currentCode = localStorage.getItem(STORAGE_KEYS.CURRENT_SESSION);
+        if (currentCode) {
+            renderSession(currentCode);
+        } else {
+            document.getElementById("sessionCode").textContent = "None";
+            document.getElementById("qrcode").innerHTML = "";
+        }
+
+        // Start live attendance refresh
+        if (attendanceInterval) clearInterval(attendanceInterval);
+        attendanceInterval = setInterval(updateAttendanceList, 2000);
+
+        // Set default report date to today
+        const reportInput = document.getElementById("reportDate");
+        if (reportInput && !reportInput.value) {
+            reportInput.value = getTodayISODate();
+        }
+    }
+
+    function createNewSession() {
+        const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const createdAt = new Date().toISOString();
+
+        // save as current
+        localStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, code);
+
+        // add to sessions list
+        let sessions = loadSessions();
+        sessions.push({ code, createdAt });
+        saveSessions(sessions);
+
+        // reset attendance
+        saveAttendance(code, []);
+
+        renderSession(code);
+        updateAttendanceList();
+    }
+
+    function renderSession(code) {
+        const codeEl = document.getElementById("sessionCode");
+        const qrDiv = document.getElementById("qrcode");
+        codeEl.textContent = code;
+        qrDiv.innerHTML = "";
+
+        new QRCode(qrDiv, {
+            text: code,
+            width: 200,
+            height: 200
+        });
+    }
+
+    function updateAttendanceList() {
+        const listEl = document.getElementById("attendanceList");
+        const currentCode = localStorage.getItem(STORAGE_KEYS.CURRENT_SESSION);
+
+        if (!listEl) return;
+
+        if (!currentCode) {
+            listEl.innerHTML = "<li>No active session.</li>";
+            return;
+        }
+
+        const list = loadAttendance(currentCode);
+        if (!list || list.length === 0) {
+            listEl.innerHTML = "<li>No attendance yet.</li>";
+            return;
+        }
+
+        listEl.innerHTML = "";
+        list.forEach((item, index) => {
+            const li = document.createElement("li");
+            li.textContent = `${index + 1}. ${item.studentName} [${item.studentId}] (${item.time})`;
+            listEl.appendChild(li);
+        });
+    }
+
+    // Date-wise report
+    function generateReport() {
+        const dateInput = document.getElementById("reportDate");
+        const reportDiv = document.getElementById("reportResult");
+        if (!dateInput || !reportDiv) return;
+
+        const selectedDate = dateInput.value;
+        if (!selectedDate) {
+            reportDiv.innerHTML = "<p class='error'>Please select a date.</p>";
+            return;
+        }
+
+        const sessions = loadSessions();
+        const filtered = sessions.filter(s => todayStringFromISO(s.createdAt) === selectedDate);
+
+        if (filtered.length === 0) {
+            reportDiv.innerHTML = "<p>No sessions found on this date.</p>";
+            return;
+        }
+
+        let html = "<table><tr><th>Session Code</th><th>Created At</th><th>Total Present</th></tr>";
+        filtered.forEach(s => {
+            const att = loadAttendance(s.code);
+            const count = att.length;
+            html += `<tr><td>${s.code}</td><td>${s.createdAt}</td><td>${count}</td></tr>`;
+        });
+        html += "</table>";
+
+        reportDiv.innerHTML = html;
+    }
+
+    // ---------- Student View ----------
+    function initStudentView(user) {
+        showSection("studentSection");
+
+        const infoSpan = document.getElementById("studentInfo");
+        const idSpan = document.getElementById("studentId");
+        const nameInput = document.getElementById("studentName");
+
+        if (infoSpan) infoSpan.textContent = "Logged in as: " + user.username;
+        if (idSpan) idSpan.textContent = user.studentId || "N/A";
+        if (nameInput) nameInput.value = user.username;
+
+        const resultElement = document.getElementById("scanResult");
+        const studentId = user.studentId;
+
+        // Init QR scanner only once
+        if (!qrScannerInstance) {
+            qrScannerInstance = new Html5QrcodeScanner(
+                "qr-reader",
+                { fps: 10, qrbox: 250 }
+            );
+
+            qrScannerInstance.render(
+                function onScanSuccess(decodedText, decodedResult) {
+                    const studentName = nameInput.value.trim();
+                    if (!studentName) {
+                        if (resultElement) resultElement.textContent = "Please enter your name first.";
+                        return;
+                    }
+
+                    const sessionCode = decodedText.trim();
+                    if (!sessionCode) {
+                        if (resultElement) resultElement.textContent = "Invalid QR data.";
+                        return;
+                    }
+
+                    markAttendance(sessionCode, studentId, studentName);
+                    if (resultElement) {
+                        resultElement.textContent = "Attendance marked for session: " + sessionCode;
+                    }
+                },
+                function onScanFailure(error) {
+                    // ignore continuous scan errors
+                }
+            );
+        }
+    }
+
+    function markAttendance(sessionCode, studentId, studentName) {
+        const key = getAttendanceKey(sessionCode);
+        let list = loadAttendance(sessionCode);
+
+        // already present?
+        const exists = list.some(item => item.studentId === studentId);
+        if (exists) return;
+
+        const now = new Date();
+        list.push({
+            studentId,
+            studentName,
+            time: now.toLocaleString()
+        });
+
+        saveAttendance(sessionCode, list);
+    }
+
+    // ---------- App Init ----------
+    document.addEventListener("DOMContentLoaded", function () {
+        initLogin();
+        const user = getCurrentUser();
+        if (user) {
+            routeToRole(user);
+        } else {
+            showSection("loginSection");
+        }
+    });
+</script>
+</body>
+</html>
